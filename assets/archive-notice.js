@@ -54,7 +54,7 @@
     var target = event.target;
     if (!(target instanceof Element)) return;
     if (target.closest('.archive-notice-box')) return;
-    var entry = target.closest('a[href*="comments.html"], .start-entry-comments, #exportToCommentsBtn');
+    var entry = target.closest('a[href*="comments.html"], a[aria-label*="评论区"], #exportToCommentsBtn');
     if (!entry) {
       var control = target.closest('button, a');
       if (control && /评论区/.test(control.textContent || '')) entry = control;
