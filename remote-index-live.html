@@ -1165,7 +1165,8 @@ body.sp-result-mode .result-card .content .front .front-content { border-radius:
 
         const HISTORY_KEY = 'sp-card-history-v1';
         const MAX_HISTORY = 12;
-        let state = { step: 0, results: [,,,], diff: { ...SP_POOL.SP_DIFFICULTIES.medium, key: 'medium' }, isRolling: false, autoDrawing: false, currentCount: 0, history: loadHistory() };
+        const DM_MODE = new URLSearchParams(window.location.search).get('mode') === 'dm';
+        let state = { step: 0, results: [,,,], diff: { ...SP_POOL.SP_DIFFICULTIES.medium, key: 'medium' }, isRolling: false, autoDrawing: false, currentCount: 0, history: loadHistory(), lastResult: null, dmSending: false, dmSent: false };
         const btn = document.getElementById('draw-btn');
         const quickDrawBtn = document.getElementById('quick-draw-btn');
         const container = document.getElementById('cards-container');
@@ -1595,7 +1596,36 @@ body.sp-result-mode .result-card .content .front .front-content { border-radius:
             resetDraw(true);
         }
 
-        document.getElementById('penalty-btn').onclick = (event) => { event.stopPropagation(); openPenaltyDraw(); };
+        const penaltyButton = document.getElementById('penalty-btn');
+        if (DM_MODE) penaltyButton.textContent = '发送给对方';
+        penaltyButton.onclick = (event) => {
+            event.stopPropagation();
+            if (!DM_MODE) {
+                openPenaltyDraw();
+                return;
+            }
+            if (!state.lastResult || state.dmSending || state.dmSent || window.parent === window) return;
+            state.dmSending = true;
+            penaltyButton.textContent = '发送中…';
+            penaltyButton.disabled = true;
+            window.parent.postMessage({ type: 'nocturne:sp-dm-send', payload: state.lastResult }, window.location.origin);
+        };
+
+        window.addEventListener('message', (event) => {
+            if (!DM_MODE || event.origin !== window.location.origin) return;
+            const payload = event.data || {};
+            if (payload.type === 'nocturne:sp-dm-sent') {
+                state.dmSending = false;
+                state.dmSent = true;
+                penaltyButton.textContent = '已发送';
+                penaltyButton.disabled = true;
+            } else if (payload.type === 'nocturne:sp-dm-send-failed') {
+                state.dmSending = false;
+                state.dmSent = false;
+                penaltyButton.textContent = '发送失败，重试';
+                penaltyButton.disabled = false;
+            }
+        });
         penaltyDone.onclick = leavePenaltyDraw;
         penaltyFail.onclick = handlePenaltyFail;
         penaltyTimer.onclick = startPenaltyCountdown;
@@ -1618,6 +1648,7 @@ body.sp-result-mode .result-card .content .front .front-content { border-radius:
                 await new Promise(r => setTimeout(r, interval));
             }
             state.currentCount = newCount;
+            if (state.lastResult) state.lastResult.count = newCount;
         }
 
         function getPool(index) {
@@ -1695,6 +1726,11 @@ body.sp-result-mode .result-card .content .front .front-content { border-radius:
             state.isRolling = false;
             state.autoDrawing = false;
             state.currentCount = 0;
+            state.lastResult = null;
+            state.dmSending = false;
+            state.dmSent = false;
+            penaltyButton.textContent = DM_MODE ? '发送给对方' : '进行加罚';
+            penaltyButton.disabled = false;
             quickDrawBtn.classList.remove('is-hidden');
             container.classList.remove('is-quick-drawing');
             for (let i = 0; i < 4; i++) {
@@ -1763,6 +1799,20 @@ body.sp-result-mode .result-card .content .front .front-content { border-radius:
 
                 const rawCount = parseInt(state.results[2]);
                 const { count: calculatedCount } = SP_POOL.computePunishmentCount(rawCount, state.results[0], state.diff.floor);
+                state.lastResult = {
+                    tool: state.results[0],
+                    pose: state.results[1],
+                    area: state.results[3],
+                    baseCount: rawCount,
+                    count: calculatedCount,
+                    difficulty: `${state.diff.min}-${state.diff.max}次`,
+                    difficultyKey: state.diff.key,
+                    drawnAt: Date.now(),
+                };
+                state.dmSending = false;
+                state.dmSent = false;
+                penaltyButton.textContent = DM_MODE ? '发送给对方' : '进行加罚';
+                penaltyButton.disabled = false;
 
                 state.history.unshift({
                     time: new Date().toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }),

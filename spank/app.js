@@ -1494,7 +1494,7 @@
       showToast('暂存失败，请重试');
       return;
     }
-    window.location.assign(new URL('../comments.html?channel=social', window.location.href).href);
+    if (window.__archiveNotice) window.__archiveNotice();
   }
 
   function exportSummaryImage(mode = 'download') {
